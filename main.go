@@ -5,19 +5,32 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"os"
+	"net"
 	"strings"
 )
 
+const PORT = "42069"
+
 func main() {
-	file, err := os.Open("messages.txt")
+	listener, err := net.Listen("tcp", ":"+PORT)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("couldn't listen tcp: %v", err)
 	}
 
-	linesChan := getLinesChannel(file)
-	for line := range linesChan {
-		fmt.Printf("read: %s\n", line)
+	defer listener.Close()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			log.Printf("accept error: %v", err)
+			continue
+		}
+
+		log.Println("connection accepted")
+		linesCh := getLinesChannel(conn)
+		for line := range linesCh {
+			fmt.Println(line)
+		}
+		log.Println("connection closed")
 	}
 }
 
