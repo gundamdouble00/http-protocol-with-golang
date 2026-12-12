@@ -1,0 +1,38 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"log"
+	"net"
+	"os"
+)
+
+func main() {
+	addr, err := net.ResolveUDPAddr("udp", ":42069")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer conn.Close()
+	buf := bufio.NewReader(os.Stdin)
+	for {
+		fmt.Print(">")
+		str, err := buf.ReadString('\n')
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+
+		_, err = conn.Write([]byte(str))
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+	}
+}
