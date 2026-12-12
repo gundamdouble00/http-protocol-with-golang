@@ -15,29 +15,39 @@ func main() {
 		log.Fatal(err)
 	}
 
-	defer file.Close()
-	currentLine := ""
-	buf := make([]byte, 8)
-	for {
-		n, err := file.Read(buf)
-		if err != nil {
-			if errors.Is(err, io.EOF) {
+	linesChan := getLinesChannel(file)
+	for line := range linesChan {
+		fmt.Printf("read: %s\n", line)
+	}
+}
+
+func getLinesChannel(f io.ReadCloser) <-chan string {
+	ch := make(chan string)
+	go func() {
+		defer f.Close()
+		defer close(ch)
+		currentLine := ""
+		buf := make([]byte, 8)
+		for {
+			n, err := f.Read(buf)
+			if n > 0 {
+				parts := strings.Split(string(buf[:n]), "\n")
+				for i := 0; i < len(parts)-1; i++ {
+					ch <- currentLine + parts[i]
+					currentLine = ""
+				}
+				currentLine += parts[len(parts)-1]
+			}
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					log.Print(err)
+				}
 				break
 			}
-
-			log.Fatal(err)
 		}
-		currentLine += string(buf[:n])
-		parts := strings.Split(currentLine, "\n")
-		if len(parts) == 1 {
-			continue
+		if len(currentLine) != 0 {
+			ch <- currentLine
 		}
-		for i := 0; i < len(parts)-1; i++ {
-			fmt.Printf("read: %s\n", parts[i])
-		}
-		currentLine = parts[len(parts)-1]
-	}
-	if len(currentLine) != 0 {
-		fmt.Printf("read: %s\n", currentLine)
-	}
+	}()
+	return ch
 }
