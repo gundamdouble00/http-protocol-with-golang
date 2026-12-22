@@ -1,12 +1,11 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
-	"strings"
+
+	"github.com/gundamdouble00/http-from-tcp/internal/request"
 )
 
 const PORT = "42069"
@@ -26,41 +25,11 @@ func main() {
 		}
 
 		log.Println("connection accepted")
-		linesCh := getLinesChannel(conn)
-		for line := range linesCh {
-			fmt.Println(line)
-		}
+		reqCh, err := request.RequestFromReader(conn)
+		fmt.Println("Request line: ")
+		fmt.Printf("- Method: %s\n", reqCh.RequestLine.Method)
+		fmt.Printf("- Target: %s\n", reqCh.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %s\n", reqCh.RequestLine.HttpVersion)
 		log.Println("connection closed")
 	}
-}
-
-func getLinesChannel(f io.ReadCloser) <-chan string {
-	ch := make(chan string)
-	go func() {
-		defer f.Close()
-		defer close(ch)
-		currentLine := ""
-		buf := make([]byte, 8)
-		for {
-			n, err := f.Read(buf)
-			if n > 0 {
-				parts := strings.Split(string(buf[:n]), "\n")
-				for i := 0; i < len(parts)-1; i++ {
-					ch <- currentLine + parts[i]
-					currentLine = ""
-				}
-				currentLine += parts[len(parts)-1]
-			}
-			if err != nil {
-				if !errors.Is(err, io.EOF) {
-					log.Print(err)
-				}
-				break
-			}
-		}
-		if len(currentLine) != 0 {
-			ch <- currentLine
-		}
-	}()
-	return ch
 }

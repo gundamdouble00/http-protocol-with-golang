@@ -43,14 +43,13 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 
 		readToIndex += n
-		m, err := req.parse(buf[:readToIndex])
-		if err != nil {
-			return nil, err
+		m, err1 := req.parse(buf[:readToIndex])
+		if err1 != nil {
+			return nil, err1
 		}
 
 		copy(buf, buf[m:readToIndex])
 		readToIndex -= m
-
 		if errors.Is(err, io.EOF) && req.State != Done {
 			return nil, errors.New("error: incomplete request")
 		}
