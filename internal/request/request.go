@@ -30,7 +30,7 @@ type RequestLine struct {
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	readToIndex := 0
 	buf := make([]byte, BufferSize)
-	req := Request{State: Initialized}
+	req := &Request{State: Initialized}
 	for req.State != Done {
 		if readToIndex >= len(buf) {
 			newBuf := make([]byte, len(buf)*2)
@@ -55,7 +55,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			return nil, errors.New("error: incomplete request")
 		}
 	}
-	return &req, nil
+	return req, nil
 }
 
 func (r *Request) parse(data []byte) (int, error) {
