@@ -37,11 +37,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			buf = newBuf
 		}
 		n, err := reader.Read(buf[readToIndex:])
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil, errors.New("error: incomplete request")
-			}
-
+		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
 		}
 
@@ -53,8 +49,11 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 		copy(buf, buf[m:readToIndex])
 		readToIndex -= m
-	}
 
+		if errors.Is(err, io.EOF) && req.State != Done {
+			return nil, errors.New("error: incomplete request")
+		}
+	}
 	return &req, nil
 }
 
