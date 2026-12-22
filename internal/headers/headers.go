@@ -30,10 +30,46 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, fmt.Errorf("error: invalid header parts")
 	}
 
-	if strings.ContainsAny(string(key), " \t\r\n") {
-		return 0, false, fmt.Errorf("error: invalid header key (has spaces)")
+	keyStr := string(key)
+	if len(keyStr) == 0 {
+		return 0, false, fmt.Errorf("error: invalid header key (missing)")
 	}
 
-	h[string(key)] = strings.TrimSpace(string(value))
+	keyStr = strings.ToLower(keyStr)
+	for _, ch := range keyStr {
+		if !checkValidChar(ch) {
+			return 0, false, fmt.Errorf("error: invalid header key (has invalid letters)")
+		}
+	}
+
+	h[keyStr] = strings.TrimSpace(string(value))
 	return byCons, false, nil
+}
+
+func checkValidChar(ch rune) bool {
+	if ('a' <= ch && ch <= 'z') || ('A' <= ch && ch <= 'Z') || ('0' <= ch && ch <= '9') {
+		return true
+	}
+
+	switch ch {
+	case
+		rune('!'),
+		rune('#'),
+		rune('$'),
+		rune('%'),
+		rune('&'),
+		rune('\''),
+		rune('*'),
+		rune('+'),
+		rune('-'),
+		rune('.'),
+		rune('^'),
+		rune('_'),
+		rune('`'),
+		rune('|'),
+		rune('~'):
+		return true
+	default:
+		return false
+	}
 }

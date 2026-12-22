@@ -12,15 +12,25 @@ func TestParseHeaders(t *testing.T) {
 		headers := NewHeaders()
 		data := []byte("Host: localhost:42069\r\n\r\n")
 		n, done, err := headers.Parse(data)
+		_, ok := headers["Host"]
 		require.NoError(t, err)
 		require.NotNil(t, headers)
-		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, "localhost:42069", headers["host"])
 		assert.Equal(t, 23, n)
 		assert.False(t, done)
+		assert.False(t, ok)
 	})
 	t.Run("Invalid spacing header", func(t *testing.T) {
 		headers := NewHeaders()
 		data := []byte("\t\tHost: localhost:42069\r\n\r\n")
+		n, done, err := headers.Parse(data)
+		require.Error(t, err)
+		assert.Equal(t, 0, n)
+		assert.False(t, done)
+	})
+	t.Run("Invalid header key", func(t *testing.T) {
+		headers := NewHeaders()
+		data := []byte("\t\tH©st: localhost:42069\r\n\r\n")
 		n, done, err := headers.Parse(data)
 		require.Error(t, err)
 		assert.Equal(t, 0, n)
@@ -32,7 +42,7 @@ func TestParseHeaders(t *testing.T) {
 		n, done, err := headers.Parse(data)
 		require.NoError(t, err)
 		require.NotNil(t, headers)
-		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, "localhost:42069", headers["host"])
 		assert.Equal(t, len(data)-len(crlf), n)
 		assert.False(t, done)
 	})
@@ -49,12 +59,15 @@ func TestParseHeaders(t *testing.T) {
 		headers["Existing"] = "headers"
 		data := []byte("Host: localhost:42069\r\nContent-Type: application/json\r\n\r\n")
 
+		_, ok := headers["Host"]
+		assert.False(t, ok)
+
 		// "Host" header
 		n1, done, err := headers.Parse(data)
 		require.NoError(t, err)
 		assert.Equal(t, "headers", headers["Existing"])
 		assert.Equal(t, len("Host: localhost:42069\r\n"), n1)
-		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, "localhost:42069", headers["host"])
 		assert.False(t, done)
 		assert.Nil(t, err)
 
@@ -62,9 +75,9 @@ func TestParseHeaders(t *testing.T) {
 		n2, done, err := headers.Parse(data[n1:])
 		require.NoError(t, err)
 		assert.Equal(t, "headers", headers["Existing"])
-		assert.Equal(t, len("Content-Type: application/json\r\n"), n2)
-		assert.Equal(t, "application/json", headers["Content-Type"])
-		assert.Equal(t, "localhost:42069", headers["Host"])
+		assert.Equal(t, len("ConTent-TypE: application/json\r\n"), n2)
+		assert.Equal(t, "application/json", headers["content-type"])
+		assert.Equal(t, "localhost:42069", headers["host"])
 		assert.False(t, done)
 
 		// End of headers
