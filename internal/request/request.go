@@ -1,6 +1,7 @@
 package request
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -8,8 +9,9 @@ import (
 	"strings"
 )
 
-const BufferSize = 8
+var crlf = []byte("\r\n")
 
+const BufferSize = 8
 const (
 	Initialized = iota
 	Done
@@ -19,7 +21,6 @@ type Request struct {
 	RequestLine RequestLine
 	State       int
 }
-
 type RequestLine struct {
 	HttpVersion   string
 	RequestTarget string
@@ -60,7 +61,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 func (r *Request) parse(data []byte) (int, error) {
 	switch r.State {
 	case Initialized:
-		reqLine, num, err := parseRequestLine(string(data))
+		reqLine, num, err := parseRequestLine(data)
 		if err != nil {
 			return 0, err
 		}
@@ -79,13 +80,13 @@ func (r *Request) parse(data []byte) (int, error) {
 	}
 }
 
-func parseRequestLine(reqStr string) (*RequestLine, int, error) {
-	reqLine, _, found := strings.Cut(reqStr, "\r\n")
-	if !found {
+func parseRequestLine(reqByte []byte) (*RequestLine, int, error) {
+	before, _, ok := bytes.Cut(reqByte, crlf)
+	if !ok {
 		return nil, 0, nil
 	}
 
-	reqLineParts := strings.Split(reqLine, " ")
+	reqLineParts := strings.Split(string(before), " ")
 	if len(reqLineParts) != 3 {
 		return nil, 0, fmt.Errorf("invalid request line (expected: 3 parts, got: %d)", len(reqLineParts))
 	}
@@ -106,13 +107,8 @@ func parseRequestLine(reqStr string) (*RequestLine, int, error) {
 
 	//Check http version
 	version := reqLineParts[2]
-	versionParts := strings.Split(version, "/")
-	if len(versionParts) != 2 {
-		return nil, 0, errors.New("invalid http version")
-	}
-
-	if versionParts[0] != "HTTP" || versionParts[1] != "1.1" {
-		return nil, 0, errors.New("invalid http version")
+	if version != "HTTP/1.1" {
+		return nil, 0, fmt.Errorf("invalid http version: %q", version)
 	}
 
 	return &RequestLine{
@@ -120,7 +116,7 @@ func parseRequestLine(reqStr string) (*RequestLine, int, error) {
 			RequestTarget: target,
 			Method:        method,
 		},
-		len(reqLine),
+		len(before) + len(crlf),
 		nil
 }
 

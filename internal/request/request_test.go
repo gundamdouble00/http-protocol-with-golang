@@ -147,4 +147,14 @@ func TestRequestLineParse(t *testing.T) {
 		require.Error(t, err)
 		require.Nil(t, r)
 	})
+
+	t.Run("Empty target", func(t *testing.T) {
+		reader := &chunkReader{
+			data: "GET  HTTP/1.1\r\nHost: localhost:42069\r\nUser-Agent: curl/7.81.0\r\nAccept: */*\r\n\r\n",
+		}
+		reader.numBytesPerRead = rand.IntN(len(reader.data)-1) + 1
+		r, err := RequestFromReader(reader)
+		require.Error(t, err)
+		require.Nil(t, r)
+	})
 }
