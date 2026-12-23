@@ -25,11 +25,15 @@ func main() {
 		}
 
 		log.Println("connection accepted")
-		reqCh, err := request.RequestFromReader(conn)
+		req, err := request.RequestFromReader(conn)
 		fmt.Println("Request line: ")
-		fmt.Printf("- Method: %s\n", reqCh.RequestLine.Method)
-		fmt.Printf("- Target: %s\n", reqCh.RequestLine.RequestTarget)
-		fmt.Printf("- Version: %s\n", reqCh.RequestLine.HttpVersion)
+		fmt.Printf("- Method: %s\n", req.RequestLine.Method)
+		fmt.Printf("- Target: %s\n", req.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %s\n", req.RequestLine.HttpVersion)
+		fmt.Println("Headers:")
+		for key, value := range req.Headers {
+			fmt.Printf("- %v: %v\n", key, value)
+		}
 		log.Println("connection closed")
 	}
 }
