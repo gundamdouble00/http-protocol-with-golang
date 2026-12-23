@@ -158,3 +158,96 @@ func TestRequestLineParse(t *testing.T) {
 		require.Nil(t, r)
 	})
 }
+
+func TestHeadersParse(t *testing.T) {
+	t.Run("Standard Headers", func(t *testing.T) {
+		// 1st case
+		reader := &chunkReader{
+			data:            "GET / HTTP/1.1\r\nHost: localhost:42069\r\nUser-Agent: curl/7.81.0\r\nAccept: */*\r\n\r\n",
+			numBytesPerRead: 3,
+		}
+		r, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, r)
+		assert.Equal(t, "localhost:42069", r.Headers["host"])
+		assert.Equal(t, "curl/7.81.0", r.Headers["user-agent"])
+		assert.Equal(t, "*/*", r.Headers["accept"])
+
+		// 2nd case
+		reader = &chunkReader{
+			data:            "GET /users/22521214 HTTP/1.1\r\nHost: boot.dev\r\nUser-Agent: curl/7.81.0\r\nAccept: */*\r\n\r\n",
+			numBytesPerRead: 1,
+		}
+		r, err = RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, r)
+		assert.Equal(t, "boot.dev", r.Headers["host"])
+		assert.Equal(t, "curl/7.81.0", r.Headers["user-agent"])
+		assert.Equal(t, "*/*", r.Headers["accept"])
+	})
+	t.Run("Empty Headers", func(t *testing.T) {
+		reader := &chunkReader{
+			data:            "GET / HTTP/1.1\r\n\r\n",
+			numBytesPerRead: 3,
+		}
+		r, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, r)
+		_, ok1 := r.Headers["host"]
+		_, ok2 := r.Headers["user-agent"]
+		_, ok3 := r.Headers["accept"]
+		require.False(t, ok1)
+		require.False(t, ok2)
+		require.False(t, ok3)
+	})
+	t.Run("Malformed Header", func(t *testing.T) {
+		// 1st case
+		reader := &chunkReader{
+			data:            "GET / HTTP/1.1\r\nHost localhost:42069\r\n\r\n",
+			numBytesPerRead: 3,
+		}
+		r, err := RequestFromReader(reader)
+		require.Error(t, err)
+		require.Nil(t, r)
+
+		// 2nd case
+		reader = &chunkReader{
+			data:            "GET / HTTP/1.1\r\nHost :localhost:42069\r\n\r\n",
+			numBytesPerRead: 3,
+		}
+		r, err = RequestFromReader(reader)
+		require.Error(t, err)
+		require.Nil(t, r)
+	})
+	t.Run("Duplicate Headers", func(t *testing.T) {
+		reader := &chunkReader{
+			data:            "GET /posts/10977222 HTTP/1.1\r\nHost: boot.dev\r\nContent-Type: application/json\r\nContent-Type: text/html\r\n\r\n",
+			numBytesPerRead: 12,
+		}
+		r, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, r)
+		assert.Equal(t, "boot.dev", r.Headers["host"])
+		assert.Equal(t, "application/json, text/html", r.Headers["content-type"])
+	})
+	t.Run("Case Insensitive Headers", func(t *testing.T) {
+		reader := &chunkReader{
+			data:            "GET /posts/10977222 HTTP/1.1\r\nHost: boot.dev\r\nCONTENT-TYPE: application/json\r\nCoNtEnT-TyPe: text/html\r\n\r\n",
+			numBytesPerRead: 8,
+		}
+		r, err := RequestFromReader(reader)
+		require.NoError(t, err)
+		require.NotNil(t, r)
+		assert.Equal(t, "boot.dev", r.Headers["host"])
+		assert.Equal(t, "application/json, text/html", r.Headers["content-type"])
+	})
+	t.Run("Missing End of Headers", func(t *testing.T) {
+		reader := &chunkReader{
+			data:            "GET /posts/10977222 HTTP/1.1\r\nHost: boot.dev\r\n",
+			numBytesPerRead: 8,
+		}
+		r, err := RequestFromReader(reader)
+		require.Error(t, err)
+		require.Nil(t, r)
+	})
+}
