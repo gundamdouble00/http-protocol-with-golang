@@ -86,4 +86,19 @@ func TestParseHeaders(t *testing.T) {
 		assert.Equal(t, len(crlf), n3)
 		assert.True(t, done)
 	})
+	t.Run("Valid header with multiple values", func(t *testing.T) {
+		headers := NewHeaders()
+		headers["host"] = "localhost:42069"
+		headers["content-type"] = "text/html"
+		data := []byte("Content-Type: charset=UTF-8\r\n\r\n")
+
+		n, done, err := headers.Parse(data)
+
+		require.NoError(t, err)
+		require.NotNil(t, headers)
+		assert.Equal(t, "localhost:42069", headers["host"])
+		assert.Equal(t, "text/html, charset=UTF-8", headers["content-type"])
+		assert.Equal(t, len(data)-len(crlf), n)
+		assert.False(t, done)
+	})
 }

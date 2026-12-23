@@ -42,7 +42,13 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		}
 	}
 
-	h[keyStr] = strings.TrimSpace(string(value))
+	currentVal, ok := h[keyStr]
+	valueStr := strings.TrimSpace(string(value))
+	if !ok {
+		h[keyStr] = valueStr
+	} else {
+		h[keyStr] = currentVal + ", " + valueStr
+	}
 	return byCons, false, nil
 }
 
