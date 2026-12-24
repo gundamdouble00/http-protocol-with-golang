@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gundamdouble00/http-from-tcp/internal/headers"
@@ -18,11 +19,13 @@ const (
 	Initialized = iota
 	Done
 	ParsingHeaders
+	ParsingBody
 )
 
 type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
+	Body        []byte
 	State       int
 }
 type RequestLine struct {
@@ -37,6 +40,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	req := &Request{
 		State:   Initialized,
 		Headers: make(headers.Headers),
+		Body:    make([]byte, 0),
 	}
 	for req.State != Done {
 		if readToIndex >= len(buf) {
@@ -100,9 +104,31 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, err
 		}
 		if done {
-			r.State = Done
+			r.State = ParsingBody
 		}
 		return n, nil
+
+	case ParsingBody:
+		value, hasKey := r.Headers.Get("Content-Length")
+		if !hasKey {
+			r.State = Done
+			return 0, nil
+		}
+
+		length, err := strconv.Atoi(value)
+		if err != nil {
+			return 0, err
+		}
+
+		if len(r.Body) > length {
+			return 0, errors.New("invalid content length")
+		}
+
+		r.Body = append(r.Body, data...)
+		if len(r.Body) == length {
+			r.State = Done
+		}
+		return len(data), nil
 
 	case Done:
 		return 0, errors.New("error: trying to read data in a done state")

@@ -34,6 +34,8 @@ func main() {
 		for key, value := range req.Headers {
 			fmt.Printf("- %v: %v\n", key, value)
 		}
+		fmt.Println("Body:\n")
+		fmt.Printf("%s\n", req.Body)
 		log.Println("connection closed")
 	}
 }
