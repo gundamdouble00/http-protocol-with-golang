@@ -5,6 +5,8 @@ import (
 	"log"
 	"net"
 	"sync/atomic"
+
+	"github.com/gundamdouble00/http-from-tcp/internal/response"
 )
 
 type Server struct {
@@ -46,9 +48,13 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	res := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\nHello World!\n")
-	// res := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHello World!\n")
-	_, err := conn.Write(res)
+	err := response.WriteStatusLine(conn, response.OK)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	err = response.WriteHeaders(conn, response.GetDefaultHeaders(0))
 	if err != nil {
 		log.Print(err)
 	}
