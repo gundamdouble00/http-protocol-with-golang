@@ -26,13 +26,13 @@ type HandlerError struct {
 }
 
 func Serve(port int, handler Handler) (*Server, error) {
-	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
 	}
 
 	server := &Server{
-		listener: l,
+		listener: listener,
 		handler:  handler,
 	}
 	go server.listen()
@@ -42,6 +42,22 @@ func Serve(port int, handler Handler) (*Server, error) {
 func (s *Server) Close() error {
 	s.state.Store(true)
 	return s.listener.Close()
+}
+
+func (s *Server) listen() {
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			if s.state.Load() {
+				return
+			}
+
+			log.Printf("Error accepting connection: %v", err)
+			continue
+		}
+
+		go s.handle(conn)
+	}
 }
 
 func WriteError(w io.Writer, handlerError HandlerError) error {
@@ -62,22 +78,6 @@ func WriteError(w io.Writer, handlerError HandlerError) error {
 	return nil
 }
 
-func (s *Server) listen() {
-	for {
-		conn, err := s.listener.Accept()
-		if err != nil {
-			if s.state.Load() {
-				return
-			}
-
-			log.Print(err)
-			continue
-		}
-
-		go s.handle(conn)
-	}
-}
-
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	req, err := request.RequestFromReader(conn)
@@ -86,8 +86,8 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 
-	buf := bytes.Buffer{}
-	handlerErr := s.handler(&buf, req)
+	buf := bytes.NewBuffer([]byte{})
+	handlerErr := s.handler(buf, req)
 	if handlerErr != nil {
 		if err = WriteError(conn, *handlerErr); err != nil {
 			log.Print(err)
@@ -108,6 +108,5 @@ func (s *Server) handle(conn net.Conn) {
 
 	if _, err = buf.WriteTo(conn); err != nil {
 		log.Print(err)
-		return
 	}
 }
