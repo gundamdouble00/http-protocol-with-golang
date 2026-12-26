@@ -24,6 +24,10 @@ func (h Headers) Get(key string) (string, bool) {
 	return value, true
 }
 
+func (h Headers) Set(key, value string) {
+	h[strings.ToLower(key)] = value
+}
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	before, _, ok := bytes.Cut(data, crlf)
 	if !ok {

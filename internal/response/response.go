@@ -7,9 +7,15 @@ import (
 	"github.com/gundamdouble00/http-from-tcp/internal/headers"
 )
 
-type StatusCode int
-
 var crlf = "\r\n"
+
+type StatusCode int
+type WriterState int
+
+type Writer struct {
+	IOWriter    io.Writer
+	writerState WriterState
+}
 
 const (
 	OK                  StatusCode = 200
@@ -17,7 +23,25 @@ const (
 	InternalServerError StatusCode = 500
 )
 
-func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
+const (
+	stateStatusLine WriterState = iota
+	stateHeaders
+	stateBody
+	stateDone
+)
+
+func NewWriter() *Writer {
+	writer := &Writer{
+		writerState: stateStatusLine,
+	}
+	return writer
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
+	if w.writerState != stateStatusLine {
+		return fmt.Errorf("error: wrong state (expected: %v, got: %v) - WriteStatusLine", stateStatusLine, w.writerState)
+	}
+
 	phrase := "HTTP/1.1 " + fmt.Sprintf("%d", statusCode)
 	switch statusCode {
 	case 200:
@@ -30,25 +54,36 @@ func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
 		phrase += " "
 	}
 	phrase += crlf
-	_, err := w.Write([]byte(phrase))
+	_, err := w.IOWriter.Write([]byte(phrase))
+	if err == nil {
+		w.writerState = stateHeaders
+	}
 	return err
 }
 
-func GetDefaultHeaders(contentLen int) headers.Headers {
-	h := headers.NewHeaders()
-	h["content-length"] = fmt.Sprintf("%d", contentLen)
-	h["connection"] = "close"
-	h["content-type"] = "text/plain"
-	return h
-}
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	if w.writerState != stateHeaders {
+		return fmt.Errorf("error: wrong state (expected: %v, got: %v) - WriteHeaders", stateHeaders, w.writerState)
+	}
 
-func WriteHeaders(w io.Writer, headers headers.Headers) error {
 	for key, value := range headers {
-		_, err := fmt.Fprintf(w, "%s: %s\r\n", key, value)
+		_, err := fmt.Fprintf(w.IOWriter, "%s: %s\r\n", key, value)
 		if err != nil {
 			return err
 		}
 	}
-	_, err := w.Write([]byte(crlf))
+	_, err := w.IOWriter.Write([]byte(crlf))
+	if err == nil {
+		w.writerState = stateBody
+	}
 	return err
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	if w.writerState != stateBody {
+		return 0, fmt.Errorf("error: wrong state (expected: %v, got: %v) - WriteBody", stateBody, w.writerState)
+	}
+
+	w.writerState = stateDone
+	return w.IOWriter.Write(p)
 }

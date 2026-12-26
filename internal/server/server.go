@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"sync/atomic"
@@ -18,7 +16,7 @@ type Server struct {
 	handler  Handler
 }
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request)
 
 type HandlerError struct {
 	StatusCode int
@@ -60,24 +58,6 @@ func (s *Server) listen() {
 	}
 }
 
-func WriteError(w io.Writer, handlerError HandlerError) error {
-	var err error
-	h := response.GetDefaultHeaders(len(handlerError.Message))
-	if err = response.WriteStatusLine(w, response.StatusCode(handlerError.StatusCode)); err != nil {
-		return err
-	}
-
-	if err = response.WriteHeaders(w, h); err != nil {
-		return err
-	}
-
-	if _, err = w.Write([]byte(handlerError.Message)); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	req, err := request.RequestFromReader(conn)
@@ -86,27 +66,7 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 
-	buf := bytes.NewBuffer([]byte{})
-	handlerErr := s.handler(buf, req)
-	if handlerErr != nil {
-		if err = WriteError(conn, *handlerErr); err != nil {
-			log.Print(err)
-		}
-		return
-	}
-
-	if err = response.WriteStatusLine(conn, response.OK); err != nil {
-		log.Print(err)
-		return
-	}
-
-	h := response.GetDefaultHeaders(buf.Len())
-	if err = response.WriteHeaders(conn, h); err != nil {
-		log.Print(err)
-		return
-	}
-
-	if _, err = buf.WriteTo(conn); err != nil {
-		log.Print(err)
-	}
+	writer := response.NewWriter()
+	writer.IOWriter = conn
+	s.handler(writer, req)
 }
