@@ -1,10 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/gundamdouble00/http-from-tcp/internal/headers"
@@ -17,6 +21,7 @@ const port = 42069
 
 func writeToResponse(w *response.Writer, h headers.Headers, code response.StatusCode, htmlText string) {
 	var err error
+	h.Set("content-type", "text/html")
 	h.Set("content-length", fmt.Sprintf("%d", len(htmlText)))
 	if err = w.WriteStatusLine(code); err != nil {
 		log.Print(err)
@@ -33,11 +38,57 @@ func writeToResponse(w *response.Writer, h headers.Headers, code response.Status
 	}
 }
 
+func proxyHandler(w *response.Writer, reqTarget string, h headers.Headers) {
+	resp, err := http.Get(reqTarget)
+	if err != nil {
+		log.Printf("couldn't send request: %v", err)
+		return
+	}
+
+	defer resp.Body.Close()
+	h.Set("Transfer-Encoding", "chunked")
+	if err := w.WriteStatusLine(response.OK); err != nil {
+		log.Print(err)
+		return
+	}
+
+	if err = w.WriteHeaders(h); err != nil {
+		log.Print(err)
+		return
+	}
+
+	buff := make([]byte, 1024)
+	for {
+		n, err := resp.Body.Read(buff)
+		if n > 0 {
+			log.Printf("n: %d", n)
+			if _, werr := w.WriteChunkedBody(buff[:n]); werr != nil {
+				log.Print(err)
+				return
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+
+		if err != nil {
+			log.Printf("couldn't read body: %v", err)
+			return
+		}
+	}
+
+	if _, err := w.WriteChunkedBodyDone(); err != nil {
+		log.Print(err)
+	}
+}
+
 func handler(w *response.Writer, req *request.Request) {
 	h := headers.NewHeaders()
-	h.Set("content-type", "text/html")
-
-	switch req.RequestLine.RequestTarget {
+	reqTarget := req.RequestLine.RequestTarget
+	if strings.HasPrefix(reqTarget, "/httpbin") {
+		reqTarget = "/httpbin"
+	}
+	switch reqTarget {
 	case "/yourproblem":
 		htmlText := `<html>
   <head>
@@ -61,6 +112,11 @@ func handler(w *response.Writer, req *request.Request) {
   </body>
 </html>`
 		writeToResponse(w, h, response.InternalServerError, htmlText)
+
+	case "/httpbin":
+		suffix := strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin/")
+		httpbin := fmt.Sprintf("https://httpbingo.org/%s", suffix)
+		proxyHandler(w, httpbin, h)
 
 	default:
 		htmlText := `<html>

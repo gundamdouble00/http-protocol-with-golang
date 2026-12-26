@@ -3,6 +3,7 @@ package response
 import (
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/gundamdouble00/http-from-tcp/internal/headers"
 )
@@ -86,4 +87,34 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 
 	w.writerState = stateDone
 	return w.IOWriter.Write(p)
+}
+
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	if w.writerState != stateBody {
+		return 0, fmt.Errorf("error: wrong state (expected: %v, got: %v) - WriteBody", stateBody, w.writerState)
+	}
+
+	var err error
+	hexa := strconv.FormatInt(int64(len(p)), 16)
+	_, err = fmt.Fprintf(w.IOWriter, "%s\r\n", hexa)
+	if err != nil {
+		return 0, fmt.Errorf("couldn't write to the conn: %v", err)
+	}
+
+	_, err = fmt.Fprintf(w.IOWriter, "%s\r\n", string(p))
+	if err != nil {
+		return 0, fmt.Errorf("couldn't write to the conn: %v", err)
+	}
+
+	return len(p), nil
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	w.writerState = stateDone
+	_, err := fmt.Fprintf(w.IOWriter, "0\r\n\r\n")
+	if err != nil {
+		return 0, err
+	}
+
+	return 0, nil
 }
